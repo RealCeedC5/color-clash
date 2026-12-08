@@ -76,7 +76,7 @@ function Shell({ children }: { children: ReactNode }) {
           </div>
         </div>
       )}
-      <main className="relative z-10 flex-1 w-full max-w-6xl mx-auto px-4 py-6 sm:py-10">{children}</main>
+      <main className="relative z-20 flex-1 w-full max-w-6xl mx-auto px-4 py-6 sm:py-10">{children}</main>
       <footer className="relative z-10 text-center text-xs text-ink-faint py-6 px-4">
         Color Clash · pigment mixing by Kubelka–Munk · scoring by CIEDE2000 · colour catalog is original and not affiliated with Pantone®
       </footer>
