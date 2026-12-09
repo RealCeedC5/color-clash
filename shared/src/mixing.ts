@@ -117,19 +117,75 @@ export function mixRecipe(recipe: Recipe): string {
   return reflectanceToHex(KS.map((k) => ksToR(k / weight)));
 }
 
-export const MAX_DROPS_PER_PAINT = 60;
-export const MAX_TOTAL_DROPS = 200;
+// ---------- amounts ----------
+// Submitted recipes are measured in paint *units*: 20 units = 1 "drop" (≈ one
+// small squeeze). Units let the canvas palette squeeze continuous amounts
+// while the server still only ever sees small integers.
+export const UNITS_PER_DROP = 20;
+export const MAX_UNITS_PER_PAINT = 1200; // 60 drops
+export const MAX_TOTAL_UNITS = 4000; // 200 drops
 
-/** Validate and normalise an untrusted recipe. Returns null when invalid. */
-export function sanitizeRecipe(input: unknown, totalLimit = MAX_TOTAL_DROPS): Recipe | null {
+/** Validate and normalise an untrusted recipe (in units). Returns null when invalid. */
+export function sanitizeRecipe(input: unknown, totalLimitUnits = MAX_TOTAL_UNITS): Recipe | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   const out: Recipe = {};
   for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
     if (!PAINT_IDS.includes(k as PaintId)) return null;
-    if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > MAX_DROPS_PER_PAINT) return null;
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > MAX_UNITS_PER_PAINT) return null;
     if (v > 0) out[k as PaintId] = v;
   }
   const total = totalDrops(out);
-  if (total === 0 || total > totalLimit) return null;
+  if (total === 0 || total > totalLimitUnits) return null;
   return out;
+}
+
+/** Recipe as percentages of the whole mix, largest first (for display). */
+export function recipeShares(recipe: Recipe): { id: PaintId; pct: number }[] {
+  const total = totalDrops(recipe);
+  if (!total) return [];
+  return PAINT_IDS.filter((id) => (recipe[id] ?? 0) > 0)
+    .map((id) => ({ id, pct: ((recipe[id] ?? 0) / total) * 100 }))
+    .sort((a, b) => b.pct - a.pct);
+}
+
+// ---------- fast path for real-time canvas rendering ----------
+// Same model as mixRecipe, but on plain arrays (index = PAINT_IDS order)
+// writing linear-free sRGB bytes, so a few thousand cells can be shaded per frame.
+const NB = WAVELENGTHS.length;
+const PAINT_KS = PAINTS.map((p) => Float64Array.from(p.reflectance, ks));
+const PAINT_STRENGTH = Float64Array.from(PAINTS, (p) => p.strength);
+const WX = Float64Array.from(W, (w) => (w[0] / Wy) * CORR[0]);
+const WYv = Float64Array.from(W, (w) => (w[1] / Wy) * CORR[1]);
+const WZ = Float64Array.from(W, (w) => (w[2] / Wy) * CORR[2]);
+const gamma = (v: number) => {
+  const c = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+  return c <= 0 ? 0 : c >= 1 ? 255 : c * 255;
+};
+const ksBuf = new Float64Array(NB);
+
+/** Mix amounts (array in PAINT_IDS order, starting at `offset`) into out[o..o+2] as 0..255. Returns false if empty. */
+export function mixAmountsToRgb(amounts: ArrayLike<number>, offset: number, out: Uint8ClampedArray | number[], o: number): boolean {
+  let weight = 0;
+  ksBuf.fill(0);
+  for (let p = 0; p < PAINT_KS.length; p++) {
+    const a = amounts[offset + p];
+    if (a <= 1e-6) continue;
+    const w = a * PAINT_STRENGTH[p];
+    weight += w;
+    const k = PAINT_KS[p];
+    for (let b = 0; b < NB; b++) ksBuf[b] += w * k[b];
+  }
+  if (weight <= 0) return false;
+  let X = 0, Y = 0, Z = 0;
+  for (let b = 0; b < NB; b++) {
+    const k = ksBuf[b] / weight;
+    const r = 1 + k - Math.sqrt(k * k + 2 * k);
+    X += r * WX[b];
+    Y += r * WYv[b];
+    Z += r * WZ[b];
+  }
+  out[o] = gamma(X * 3.2404542 + Y * -1.5371385 + Z * -0.4985314);
+  out[o + 1] = gamma(X * -0.969266 + Y * 1.8760108 + Z * 0.041556);
+  out[o + 2] = gamma(X * 0.0556434 + Y * -0.2040259 + Z * 1.0572252);
+  return true;
 }

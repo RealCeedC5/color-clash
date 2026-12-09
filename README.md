@@ -137,6 +137,19 @@ Each tube is a pigment with a reflectance spectrum, sampled every 20 nm from 380
 
 Mixing is deterministic. The same recipe gives the same hex on every device, which lets the server re-mix submissions itself.
 
+### The mixing palette
+
+Players mix on a real wet-paint simulation (`client/src/lib/paintSim.ts`) instead of pressing "+1 drop" buttons:
+
+- **Squeeze 🧴:** pick a tube, then press and hold on the palette. Paint flows faster the longer you hold, and heavy paint slumps outward into a dollop.
+- **Palette knife 🔪:** drag to stir. The blade picks paint up, carries it along the stroke, lays it down and folds it together. Unmixed paint shows real streaks, coloured with the same Kubelka–Munk model used for scoring.
+- **Scrape 🧽:** wipe excess paint off the palette.
+- **Undo, redo and wipe.** Keyboard: `1`–`8` tubes · `K` knife · `S` scrape.
+
+A meter shows how evenly the paint is mixed. **Submit unlocks only once it reaches 80%**, so you have to actually stir. The palette is a 120×80 grid with 8 pigment amounts per cell; it renders in well under 1 ms and is unit-tested for conservation of every pigment (`client/test/paintSim.test.ts`).
+
+Amounts are measured in **units** (20 units = 1 drop), and the client submits the integer total of every pigment on the palette. The server checks the amounts (≤ 1200 units per paint, ≤ 4000 total, and the Limited Paint cap × 20), mixes them itself and scores the result. Results show each recipe as percentages ("Yellow 43%").
+
 ### Scoring
 
 The server converts both colours to CIE Lab, computes **CIEDE2000 ΔE** (verified against the Sharma et al. reference pairs in `shared/test/color.test.ts`), and maps it with `similarity = 100 / (1 + (ΔE/13.5)^1.25)`:
@@ -154,7 +167,7 @@ Round points are `similarity × 10`, up to 1000. Speed Mixing adds a time bonus 
 
 ### Server authority and anti-cheat
 
-- The client sends only a **recipe** (paint id → integer drops). The server validates it: known paints only, integers from 0 to 60, a total between 1 and 200, and the Limited Paint cap. The server mixes the colour itself and computes ΔE, points and winners. Any colour, score or similarity fields a client sends are ignored.
+- The client sends only a **recipe** (paint id → integer units, 20 units = 1 drop). The server validates it: known paints only, integers from 0 to 1200, a total between 1 and 4000, and the Limited Paint cap. The server mixes the colour itself and computes ΔE, points and winners. Any colour, score or similarity fields a client sends are ignored.
 - The target is generated on the server from a hidden recipe, so every target can be reached exactly with the tubes. It is never sent during the countdown, or before the half-time reveal in Mystery mode.
 - One submission per player per round, accepted only while the round is open (with a 600 ms latency grace).
 - Room membership is checked on every action, and host-only actions are enforced on the server. Kicked players are banned from rejoining that room.
@@ -185,7 +198,7 @@ Guests choose a name. The server issues a random 256-bit session token, stores o
 
 ### Keyboard
 
-`1`–`8` add paint (hold Shift to remove) · `Ctrl/Cmd+Z` undo · `Ctrl/Cmd+Shift+Z` or `Ctrl+Y` redo · `Enter` submit.
+`1`–`8` pick a tube · `K` palette knife · `S` scraper · `Ctrl/Cmd+Z` undo · `Ctrl/Cmd+Shift+Z` or `Ctrl+Y` redo · `Enter` submit.
 
 ---
 

@@ -7,7 +7,7 @@ import type { Server } from 'socket.io';
 import {
   AVATAR_COLORS, COUNTDOWN_MS, DEFAULT_SETTINGS, FinalResult, LIMITS, MODES, PlayerPublic, PublicRoomSummary,
   REVEAL_MS, Recipe, RoomSettings, RoomState, RoundEntry, RoundResult, Team, compareColors, effectiveSettings,
-  generateTarget, makeRoomCode, mixRecipe, mysteryHintsFor, roundPoints, sanitizeRecipe, totalDrops, Phase,
+  generateTarget, makeRoomCode, mixRecipe, mysteryHintsFor, roundPoints, sanitizeRecipe, totalDrops, Phase, UNITS_PER_DROP,
 } from '../../shared/src/index';
 import type { Store, MatchRecord } from './store/types';
 import { cleanName } from './validate';
@@ -310,7 +310,7 @@ export class Room {
     if (Date.now() > this.roundEndsAt + SUBMIT_GRACE_MS) throw new GameError("Time's up");
     if (!this.players.has(playerId)) throw new GameError('Not in this room');
     if (this.submissions.has(playerId)) throw new GameError('Already submitted');
-    const recipe = sanitizeRecipe(rawRecipe, this.eff.paintLimit ?? undefined);
+    const recipe = sanitizeRecipe(rawRecipe, this.eff.paintLimit ? this.eff.paintLimit * UNITS_PER_DROP : undefined);
     if (!recipe) throw new GameError(this.eff.paintLimit ? `Invalid paint (limit ${this.eff.paintLimit} drops)` : 'Invalid paint');
     const hex = mixRecipe(recipe); // the server mixes — never trusts a client colour
     this.submissions.set(playerId, { recipe, hex, at: Date.now() });
@@ -425,7 +425,7 @@ export class Room {
         rounds: this.results.length,
         avgSimilarity: all.length ? Math.round((all.reduce((s, e) => s + e.similarity, 0) / all.length) * 10) / 10 : 0,
         bestRound: best ? { name: best.name, similarity: best.similarity, round: best.round } : null,
-        totalDrops: all.reduce((s, e) => s + (e.recipe ? totalDrops(e.recipe) : 0), 0),
+        totalDrops: Math.round(all.reduce((s, e) => s + (e.recipe ? totalDrops(e.recipe) : 0), 0) / UNITS_PER_DROP * 10) / 10,
       },
       rated,
     };

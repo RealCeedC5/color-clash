@@ -2,13 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  MODES, PAINT_MAP, PAINT_IDS, RoomSettings, RoomState, PlayerPublic, Recipe, similarityLabel, effectiveSettings,
+  MODES, PAINT_MAP, recipeShares, RoomSettings, RoomState, PlayerPublic, Recipe, similarityLabel, effectiveSettings,
 } from '@shared/index';
 import { useSession } from '../lib/session';
-import { useMixer } from '../lib/useMixer';
 import { sfx } from '../lib/sound';
 import { NameGate } from '../App';
-import PaintMixer from '../components/PaintMixer';
+import PaintStudio, { MixState, MIN_UNIFORMITY } from '../components/PaintStudio';
 import SettingsForm from '../components/SettingsForm';
 import { Avatar, SimilarityBadge, Swatch, TimerRing, copy, useTicker } from '../components/ui';
 import { SplitSwatch, diffHints } from '../components/ColorDiff';
@@ -201,7 +200,8 @@ function PlayerRows({ players, room, isHost, showSubmitted }: { players: PlayerP
 // ---------------------------------------------------------------- Game
 function Game({ room }: { room: RoomState }) {
   const { profile, emit, toast, now, toggleFavorite } = useSession();
-  const mixer = useMixer(room.paintLimit);
+  const [mix, setMix] = useState<MixState | null>(null);
+  const ready = !!mix && !mix.empty && mix.uniformity >= MIN_UNIFORMITY;
   const [submitted, setSubmitted] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const me = room.players.find((p) => p.id === profile?.id);
@@ -219,9 +219,9 @@ function Game({ room }: { room: RoomState }) {
   useEffect(() => { if (playing) sfx.go(); }, [playing]);
 
   const submit = async () => {
-    if (!playing || already || mixer.total === 0) return;
+    if (!playing || already || !ready || !mix) return;
     setBusy(true);
-    const res = await emit<{ hex: string }>('round:submit', { recipe: mixer.recipe });
+    const res = await emit<{ hex: string }>('round:submit', { recipe: mix.recipe });
     setBusy(false);
     if (res.ok) { setSubmitted(res.hex); sfx.submit(); } else toast(res.error, 'error');
   };
@@ -233,7 +233,7 @@ function Game({ room }: { room: RoomState }) {
   });
 
   const total = room.roundEndsAt && room.roundStartedAt ? room.roundEndsAt - room.roundStartedAt : 1;
-  const myHex = submitted && submitted !== 'submitted' ? submitted : mixer.total ? mixer.hex : null;
+  const myHex = submitted && submitted !== 'submitted' ? submitted : mix && !mix.empty ? mix.hex : null;
 
   return (
     <div className="relative">
@@ -276,7 +276,7 @@ function Game({ room }: { room: RoomState }) {
               <p className="mt-3 text-sm">{room.players.filter((p) => p.submitted).length}/{room.players.length} players submitted</p>
             </div>
           ) : (
-            <PaintMixer mixer={mixer} limit={room.paintLimit} disabled={!playing} onSave={(h) => toggleFavorite(h)} />
+            <PaintStudio limitDrops={room.paintLimit} disabled={!playing} onChange={setMix} onSave={(h) => toggleFavorite(h)} />
           )}
           <div className="lg:hidden card p-4 mt-4">
             <div className="label mb-3">Players</div>
@@ -288,8 +288,8 @@ function Game({ room }: { room: RoomState }) {
       {!already && (
         <div className="fixed lg:static bottom-0 inset-x-0 z-30 p-3 lg:p-0 lg:mt-6 bg-paper/90 lg:bg-transparent backdrop-blur lg:backdrop-blur-none border-t lg:border-0 border-line">
           <div className="max-w-6xl mx-auto flex justify-end">
-            <button className="btn-primary w-full lg:w-auto lg:min-w-[280px] text-lg min-h-[56px]" disabled={!playing || busy || mixer.total === 0} onClick={submit}>
-              {busy ? 'Submitting…' : 'Submit colour ✓'} <span className="hidden sm:inline text-xs opacity-60 font-normal">Enter</span>
+            <button className="btn-primary w-full lg:w-auto lg:min-w-[280px] text-lg min-h-[56px]" disabled={!playing || busy || !ready} onClick={submit}>
+              {busy ? 'Submitting…' : mix && !mix.empty && !ready ? 'Keep stirring…' : 'Submit colour ✓'} <span className="hidden sm:inline text-xs opacity-60 font-normal">Enter</span>
             </button>
           </div>
         </div>
@@ -347,10 +347,10 @@ function Countdown({ room }: { room: RoomState }) {
 function RecipeChips({ recipe }: { recipe: Recipe }) {
   return (
     <span className="inline-flex flex-wrap gap-1">
-      {PAINT_IDS.filter((id) => recipe[id]).map((id) => (
+      {recipeShares(recipe).map(({ id, pct }) => (
         <span key={id} className="inline-flex items-center gap-1 rounded-full border border-ink/30 bg-white px-2 py-0.5 text-xs font-semibold">
           <span className="w-3 h-3 rounded-full border border-ink/40" style={{ background: PAINT_MAP[id].hex }} />
-          {PAINT_MAP[id].short} ×{recipe[id]}
+          {PAINT_MAP[id].short} {pct >= 10 ? Math.round(pct) : pct.toFixed(1)}%
         </span>
       ))}
     </span>

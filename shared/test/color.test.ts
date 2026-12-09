@@ -47,7 +47,8 @@ assert.equal(C.mixRecipe({ yellow: 2, blue: 2 }), C.mixRecipe({ yellow: 1, blue:
 assert.equal(C.sanitizeRecipe({ red: -1 }), null);
 assert.equal(C.sanitizeRecipe({ red: 1.5 }), null);
 assert.equal(C.sanitizeRecipe({ unicorn: 1 }), null);
-assert.equal(C.sanitizeRecipe({ red: 8, blue: 8 }, 10), null);
+assert.equal(C.sanitizeRecipe({ red: 1201 }), null);
+assert.equal(C.sanitizeRecipe({ red: 160, blue: 60 }, 200), null);
 assert.deepEqual(C.sanitizeRecipe({ red: 2, blue: 0 }), { red: 2 });
 
 console.log('catalog size', C.CATALOG.length, C.CATALOG.slice(0, 4));

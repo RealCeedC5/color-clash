@@ -99,7 +99,7 @@ try {
   assert.ok(play.roundEndsAt! - play.serverNow > 13000);
   ok('countdown → playing, target + synced deadline delivered');
 
-  const invalid = [{ red: -2 }, { red: 2.5 }, { plutonium: 3 }, {}, { red: 61 }, 'red', null, { red: 1e9 }];
+  const invalid = [{ red: -2 }, { red: 2.5 }, { plutonium: 3 }, {}, { red: 1201 }, 'red', null, { red: 1e9 }];
   for (const recipe of invalid) assert.equal((await B.emit('round:submit', { recipe })).ok, false, JSON.stringify(recipe));
   ok('invalid paint quantities rejected');
 
@@ -170,9 +170,9 @@ try {
   await A.emit('match:start');
   const lim = await C.waitFor((s) => s.phase === 'playing');
   assert.equal(lim.paintLimit, 10);
-  assert.equal((await C.emit('round:submit', { recipe: { white: 8, red: 3 } })).ok, false);
-  assert.ok((await C.emit('round:submit', { recipe: { white: 6, red: 3 } })).ok);
-  ok('limited paint enforced server-side (10 drops on hard)');
+  assert.equal((await C.emit('round:submit', { recipe: { white: 160, red: 60 } })).ok, false);
+  assert.ok((await C.emit('round:submit', { recipe: { white: 117, red: 83 } })).ok);
+  ok('limited paint enforced server-side (10 drops = 200 units on hard)');
   await A.emit('round:submit', { recipe: { red: 1 } });
   await B2.emit('round:submit', { recipe: { red: 1 } });
   await A.waitFor((s) => s.phase === 'reveal');

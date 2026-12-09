@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Difficulty, generateTarget, compareColors, similarityLabel } from '@shared/index';
-import { useMixer } from '../lib/useMixer';
 import { useSession } from '../lib/session';
 import { sfx } from '../lib/sound';
-import PaintMixer from '../components/PaintMixer';
+import PaintStudio, { MixState, MIN_UNIFORMITY } from '../components/PaintStudio';
 import { Seg, SimilarityBadge, Swatch } from '../components/ui';
 import { DiffTable } from '../components/ColorDiff';
 import { RecipeChips } from './Room';
@@ -15,20 +14,23 @@ export default function Practice() {
   const [target, setTarget] = useState(() => generateTarget('medium'));
   const [showRecipe, setShowRecipe] = useState(false);
   const [checks, setChecks] = useState<{ hex: string; similarity: number; deltaE: number }[]>([]);
-  const mixer = useMixer(null);
+  const [mix, setMix] = useState<MixState | null>(null);
+  const [round, setRound] = useState(0);
+  const ready = !!mix && !mix.empty && mix.uniformity >= MIN_UNIFORMITY;
 
   const next = (d = difficulty) => {
     setTarget(generateTarget(d));
     setChecks([]);
     setShowRecipe(false);
-    mixer.reset();
+    setMix(null);
+    setRound((r) => r + 1);
     sfx.go();
   };
 
   const check = () => {
-    if (!mixer.total) return;
-    const r = compareColors(target.hex, mixer.hex);
-    setChecks((c) => [{ hex: mixer.hex, ...r }, ...c].slice(0, 8));
+    if (!ready || !mix) return;
+    const r = compareColors(target.hex, mix.hex);
+    setChecks((c) => [{ hex: mix.hex, ...r }, ...c].slice(0, 8));
     r.similarity >= 97 ? sfx.win() : sfx.submit();
   };
 
@@ -50,9 +52,9 @@ export default function Practice() {
         <div className="flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-3">
             <div><div className="label mb-2">Target</div><Swatch hex={target.hex} className="aspect-square shadow-lift" label="Target" /></div>
-            <div><div className="label mb-2">Your mix</div><Swatch hex={mixer.total ? mixer.hex : null} className="aspect-square shadow-lift" label="Your mix" /></div>
+            <div><div className="label mb-2">Your mix</div><Swatch hex={mix && !mix.empty ? mix.hex : null} className="aspect-square shadow-lift" label="Your mix" /></div>
           </div>
-          <button className="btn-primary min-h-[56px] text-lg" disabled={!mixer.total} onClick={check}>Check similarity</button>
+          <button className="btn-primary min-h-[56px] text-lg" disabled={!ready} onClick={check}>{mix && !mix.empty && !ready ? 'Keep stirring…' : 'Check similarity'}</button>
           <AnimatePresence>
             {checks[0] && (
               <motion.div key={checks.length} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="card p-5">
@@ -84,7 +86,7 @@ export default function Practice() {
             {showRecipe ? <div className="mt-2"><RecipeChips recipe={target.recipe} /></div> : <p className="text-sm text-ink-soft mt-1">Every target can be mixed exactly from the eight tubes.</p>}
           </div>
         </div>
-        <PaintMixer mixer={mixer} onSave={(h) => (profile ? toggleFavorite(h) : toast('Pick a name on the home page to save colours', 'error'))} />
+        <PaintStudio key={round} onChange={setMix} onSave={(h) => (profile ? toggleFavorite(h) : toast('Pick a name on the home page to save colours', 'error'))} />
       </div>
     </div>
   );

@@ -9,7 +9,7 @@
     "dev": "concurrently -n server,client -c magenta,cyan \"npm run dev -w server\" \"npm run dev -w client\"",
     "build": "npm run build -w client",
     "start": "npm run start -w server",
-    "test": "tsx shared/test/color.test.ts && npm run test -w server",
+    "test": "tsx shared/test/color.test.ts && tsx --tsconfig client/tsconfig.json client/test/paintSim.test.ts && npm run test -w server",
     "typecheck": "tsc -p server --noEmit && tsc -p client --noEmit"
   },
   "devDependencies": {
